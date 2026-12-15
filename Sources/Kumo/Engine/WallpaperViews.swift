@@ -73,6 +73,12 @@ enum Settings {
         if d.object(forKey: batteryMode) == nil, d.bool(forKey: pauseOnBattery) {
             d.set(BatteryMode.pause.rawValue, forKey: batteryMode)
         }
+        // Before 1.4.1, "1080p at 24 fps on battery" was the default and it's why laptops showed
+        // soft wallpapers. Move everyone back to full quality once; they can still pick it again.
+        if !d.bool(forKey: "migratedBatteryQuality142") {
+            if d.string(forKey: batteryMode) == BatteryMode.light.rawValue { d.removeObject(forKey: batteryMode) }
+            d.set(true, forKey: "migratedBatteryQuality142")
+        }
         d.register(defaults: [
             videoQuality: VideoQuality.display.rawValue,
             batteryMode: BatteryMode.keep.rawValue,

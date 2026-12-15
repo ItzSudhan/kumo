@@ -58,9 +58,9 @@ struct ShowcaseMedia: View {
             Color.black
             switch item {
             case .local(let wp):
-                LocalMedia(wallpaper: wp, playing: playing, maxPixels: hiRes ? 2560 : 720)
+                LocalMedia(wallpaper: wp, playing: playing, maxPixels: hiRes ? 1920 : 720)
             case .online(let mb):
-                FillImage(url: hiRes ? mb.heroImageURL : mb.thumbnailURL, maxPixels: hiRes ? 2560 : 720)
+                FillImage(url: hiRes ? mb.heroImageURL : mb.thumbnailURL, maxPixels: hiRes ? 1920 : 720)
                 if playing {
                     let local = library.wallpaper(fromSource: mb.pageURL.absoluteString)?.fileURL
                     LoopingVideoView(url: local ?? (hiRes ? mb.heroVideoURL : mb.previewURL)).id(mb.id)

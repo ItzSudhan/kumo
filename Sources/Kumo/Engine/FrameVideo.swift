@@ -44,7 +44,7 @@ final class FrameVideo: WallpaperVideo {
         let layer = AVSampleBufferDisplayLayer()
         layer.controlTimebase = timebase
         layer.preventsCapture = false
-        let feeder = FrameFeeder(url: url, renderer: layer.sampleBufferRenderer, capFPS: capFPS,
+        let feeder = FrameFeeder(url: url, renderer: layer.sampleBufferRenderer, timebase: timebase, capFPS: capFPS,
                                  start: CMTimebaseGetTime(timebase).seconds)
         feeders.append(feeder)
         return layer
@@ -64,6 +64,7 @@ final class FrameVideo: WallpaperVideo {
 
     private func updateRate() {
         CMTimebaseSetRate(timebase, rate: playing ? speed : 0)
+        if playing { feeders.forEach { $0.resume() } }
     }
 
     func stop() {
@@ -73,12 +74,22 @@ final class FrameVideo: WallpaperVideo {
     }
 }
 
-/// Reads one display's compressed frames and hands them to its renderer as it asks for them,
+/// Reads one display's compressed frames and hands them to its renderer just ahead of the clock,
 /// looping forever by shifting each pass's timestamps one video length later.
+///
+/// The renderer decodes everything it's given right away and holds the decoded frames until
+/// they're due. A 4K frame is ~14 MB, so feeding as fast as the renderer accepts (its
+/// `isReadyForMoreMediaData`) parks 150+ MB of decoded video in memory. Instead frames are fed
+/// only `lookahead` seconds ahead of the clock, which keeps a handful decoded at a time.
 final class FrameFeeder: @unchecked Sendable {
+    private static let lookahead = 0.25
     private let queue = DispatchQueue(label: "app.kumo.feeder", qos: .userInitiated)
     private let renderer: AVSampleBufferVideoRenderer
+    private let timebase: CMTimebase
     private let capFPS: Int
+    /// A frame read from the file but not due for the renderer yet.
+    private var pending: CMSampleBuffer?
+    private var waiting = false
 
     // Only touched on `queue`.
     private var asset: AVURLAsset?
@@ -92,8 +103,9 @@ final class FrameFeeder: @unchecked Sendable {
     private var lastShown = -Double.infinity
     private var stopped = false
 
-    init(url: URL, renderer: AVSampleBufferVideoRenderer, capFPS: Int, start: Double) {
+    init(url: URL, renderer: AVSampleBufferVideoRenderer, timebase: CMTimebase, capFPS: Int, start: Double) {
         self.renderer = renderer
+        self.timebase = timebase
         self.capFPS = capFPS
         Task.detached(priority: .userInitiated) { [self] in
             let asset = AVURLAsset(url: url)
@@ -118,6 +130,7 @@ final class FrameFeeder: @unchecked Sendable {
         passStart = start - offset
         hideBefore = start
         lastShown = -Double.infinity
+        pending = nil
         open(at: offset)
         renderer.requestMediaDataWhenReady(on: queue) { [weak self] in self?.feed() }
     }
@@ -127,6 +140,7 @@ final class FrameFeeder: @unchecked Sendable {
             stopped = true
             renderer.stopRequestingMediaData()
             renderer.flush(removingDisplayedImage: false, completionHandler: nil)
+            pending = nil
             reader?.cancelReading()
             reader = nil
             output = nil
@@ -135,11 +149,43 @@ final class FrameFeeder: @unchecked Sendable {
 
     private func feed() {
         while !stopped && renderer.isReadyForMoreMediaData {
-            guard let sample = next() else {
+            guard let sample = pending ?? next() else {
                 renderer.stopRequestingMediaData()
                 return
             }
+            // Decode order: a frame must reach the decoder before its decode time comes up.
+            var due = CMSampleBufferGetDecodeTimeStamp(sample)
+            if !due.isValid { due = CMSampleBufferGetPresentationTimeStamp(sample) }
+            let ahead = due.seconds - CMTimebaseGetTime(timebase).seconds
+            if ahead > Self.lookahead {
+                // Not due yet: park it and stop the renderer's callbacks until it is.
+                pending = sample
+                renderer.stopRequestingMediaData()
+                // A paused clock waits for `resume()` instead of polling.
+                if CMTimebaseGetRate(timebase) != 0 { scheduleRetry(in: min(0.1, ahead - Self.lookahead)) }
+                return
+            }
+            pending = nil
             renderer.enqueue(sample)
+        }
+    }
+
+    /// The clock started moving again: feed whatever is now due.
+    func resume() {
+        queue.async { [self] in
+            guard !stopped, reader != nil || pending != nil else { return }
+            renderer.requestMediaDataWhenReady(on: queue) { [weak self] in self?.feed() }
+        }
+    }
+
+    private func scheduleRetry(in seconds: Double) {
+        guard !waiting else { return }
+        waiting = true
+        queue.asyncAfter(deadline: .now() + max(0.02, seconds)) { [weak self] in
+            guard let self else { return }
+            waiting = false
+            guard !stopped else { return }
+            renderer.requestMediaDataWhenReady(on: queue) { [weak self] in self?.feed() }
         }
     }
 

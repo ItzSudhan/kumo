@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SwiftUI
 
 @main
@@ -177,6 +178,12 @@ final class GalleryWindow: NSObject, NSWindowDelegate {
             if GalleryWindow.current === self {
                 self.window.contentViewController = nil
                 GalleryWindow.current = nil
+            }
+            // The gallery's images and views are freed by now, but malloc keeps the emptied pages
+            // (often 80+ MB) counted against Kumo until something asks for them back. Hand them back.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                guard GalleryWindow.current == nil else { return }
+                malloc_zone_pressure_relief(nil, 0)
             }
         }
     }
