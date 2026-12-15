@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import VideoToolbox
 
 /// How large and how smooth the desktop video is. Decoding fewer pixels and frames is the
 /// biggest energy saving for a live wallpaper, so Kumo makes a one-time copy that matches
@@ -187,7 +188,11 @@ enum VideoOptimizer {
             instruction.layerInstructions = [layer]
             composition.instructions = [instruction]
 
-            guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHEVCHighestQuality) else {
+            // HEVC is smaller and lighter to decode, but only with a hardware decoder. Older Intel
+            // Macs decode it on the CPU, which stutters at 4K, so they get H.264 instead.
+            let preset = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)
+                ? AVAssetExportPresetHEVCHighestQuality : AVAssetExportPresetHighestQuality
+            guard let export = AVAssetExportSession(asset: asset, presetName: preset) else {
                 return .failed
             }
             export.videoComposition = composition

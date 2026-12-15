@@ -58,6 +58,7 @@ final class HomeStore: ObservableObject {
 struct HomeView: View {
     let seeAll: (MBTopic) -> Void
     @ObservedObject private var home = HomeStore.shared
+    @EnvironmentObject private var library: Library
     @Environment(\.isTabActive) private var isActive
     @State private var featuredIndex = 0
     @State private var heroHovered = false
@@ -155,6 +156,9 @@ struct HomeView: View {
                         HStack(spacing: 18) {
                             PrimaryActionButton(item: current, category: .custom, large: true)
                             HeartButton(item: current, size: 44)
+                            if let local = current.localWallpaper(in: library), local.isCustom {
+                                DeleteButton(wallpaper: local, size: 44)
+                            }
                             if let url = current.webURL {
                                 GlassCircleButton(icon: "arrow.up.right", size: 44, help: "Open in browser") {
                                     NSWorkspace.shared.open(url)

@@ -345,11 +345,17 @@ struct ShowcaseCard: View {
                 .padding(12)
             }
             .overlay(alignment: .topTrailing) {
-                if hovering || favorites.contains(item) {
-                    HeartButton(item: item)
-                        .background(Circle().fill(.black.opacity(0.35)))
-                        .padding(10)
+                HStack(spacing: 8) {
+                    if hovering, let local, local.isCustom {
+                        DeleteButton(wallpaper: local)
+                            .background(Circle().fill(.black.opacity(0.35)))
+                    }
+                    if hovering || favorites.contains(item) {
+                        HeartButton(item: item)
+                            .background(Circle().fill(.black.opacity(0.35)))
+                    }
                 }
+                .padding(10)
             }
             // A resting shadow on every card costs an offscreen pass each frame while scrolling.
             .shadow(color: .black.opacity(hovering ? 0.5 : 0), radius: hovering ? 20 : 0, y: hovering ? 10 : 0)
@@ -408,9 +414,51 @@ struct ShowcaseContextMenu: View {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             }
             Button("Delete from Library", role: .destructive) {
-                library.remove(local)
-                engine.handleRemoved(local)
+                deleteWallpaper(local, library: library, engine: engine)
             }
+        }
+    }
+}
+
+// MARK: - Delete
+
+/// Removes a downloaded or imported wallpaper (its file and display-sized copy) and, if it's
+/// the one playing, gives the desktop back to macOS.
+@MainActor
+func deleteWallpaper(_ wp: Wallpaper, library: Library, engine: WallpaperEngine) {
+    library.remove(wp)
+    engine.handleRemoved(wp)
+}
+
+/// Trash button with a confirmation, so one stray click can't delete a 4K download.
+struct DeleteButton: View {
+    let wallpaper: Wallpaper
+    var size: CGFloat = 34
+    @EnvironmentObject private var engine: WallpaperEngine
+    @EnvironmentObject private var library: Library
+    @State private var confirming = false
+    @State private var hover = false
+
+    var body: some View {
+        Button { confirming = true } label: {
+            Image(systemName: "trash")
+                .font(.system(size: size * 0.45, weight: .semibold))
+                .foregroundStyle(hover ? Color(hex: 0xff4d6d) : .white)
+                .frame(width: size, height: size)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help("Delete from Library")
+        .onHover { hover = $0 }
+        .alert("Delete “\(wallpaper.name)”?", isPresented: $confirming) {
+            Button("Delete", role: .destructive) {
+                withAnimation(.easeOut(duration: 0.2)) { deleteWallpaper(wallpaper, library: library, engine: engine) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(engine.current?.id == wallpaper.id
+                 ? "This is your current wallpaper. The file is removed from your Mac and the desktop goes back to your original wallpaper."
+                 : "The file is removed from your Mac. You can download it again any time.")
         }
     }
 }
