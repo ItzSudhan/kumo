@@ -35,37 +35,73 @@ extension Settings {
 }
 
 struct VideoSpec: Equatable {
-    /// Largest width in pixels, or nil to keep the source size.
-    var maxWidth: Int?
+    /// The pixel size the video has to cover (the screen it fills), or nil to keep the source size.
+    var target: PixelSize?
     /// Frame rate, or 0 to keep the source rate.
     var fps: Int
 
-    var isOriginal: Bool { maxWidth == nil && fps == 0 }
+    struct PixelSize: Equatable { var width: Int; var height: Int }
 
-    func key(for id: String) -> String { "\(id)-\(maxWidth ?? 0)w-\(fps)fps" }
+    var isOriginal: Bool { target == nil && fps == 0 }
+
+    func key(for id: String) -> String { "\(id)-\(target.map { "\($0.width)x\($0.height)" } ?? "0x0")-\(fps)fps" }
 
     @MainActor
     static func current(onBattery: Bool) -> VideoSpec {
         let d = UserDefaults.standard
         let cap = d.integer(forKey: Settings.frameRate)
-        let battery = BatteryMode(rawValue: d.string(forKey: Settings.batteryMode) ?? "") ?? .light
+        let battery = BatteryMode(rawValue: d.string(forKey: Settings.batteryMode) ?? "") ?? .keep
         var quality = VideoQuality(rawValue: d.string(forKey: Settings.videoQuality) ?? "") ?? .display
         if onBattery && battery == .light { quality = .light }
         switch quality {
         case .original:
-            return VideoSpec(maxWidth: nil, fps: cap)
+            return VideoSpec(target: nil, fps: cap)
         case .display:
-            return VideoSpec(maxWidth: displayPixelWidth, fps: cap)
+            return VideoSpec(target: displayPixels, fps: cap)
         case .light:
-            return VideoSpec(maxWidth: 1920, fps: cap == 0 ? 24 : min(cap, 24))
+            return VideoSpec(target: PixelSize(width: 1920, height: 1200), fps: cap == 0 ? 24 : min(cap, 24))
         }
     }
 
-    /// The widest connected display, in pixels.
+    /// The largest connected display, in pixels (width and height separately, so a 16:9 video
+    /// still covers a taller 16:10 screen without being upscaled).
     @MainActor
-    static var displayPixelWidth: Int {
-        let widest = NSScreen.screens.map { $0.frame.width * $0.backingScaleFactor }.max() ?? 2560
-        return min(3840, Int(widest / 2) * 2)
+    static var displayPixels: PixelSize {
+        let screens = NSScreen.screens
+        let w = screens.map { $0.frame.width * $0.backingScaleFactor }.max() ?? 2560
+        let h = screens.map { $0.frame.height * $0.backingScaleFactor }.max() ?? 1600
+        return PixelSize(width: Int(w / 2) * 2, height: Int(h / 2) * 2)
+    }
+}
+
+/// Runs heavy video exports one at a time. Applying a wallpaper can start two (the desktop copy
+/// and the lock screen Aerial); running them together saturates the media engine and makes the
+/// whole Mac stutter.
+actor ExportGate {
+    static let shared = ExportGate()
+    private var busy = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func acquire() async {
+        guard busy else { busy = true; return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func release() {
+        if waiters.isEmpty { busy = false } else { waiters.removeFirst().resume() }
+    }
+}
+
+extension AVAssetExportSession {
+    func exportOneAtATime(to url: URL, as type: AVFileType) async throws {
+        await ExportGate.shared.acquire()
+        do {
+            try await export(to: url, as: type)
+        } catch {
+            await ExportGate.shared.release()
+            throw error
+        }
+        await ExportGate.shared.release()
     }
 }
 
@@ -131,9 +167,11 @@ enum VideoOptimizer {
             let size = natural.applying(transform)
             let srcW = abs(size.width), srcH = abs(size.height)
 
-            let scale = spec.maxWidth.map { min(1, CGFloat($0) / srcW) } ?? 1
+            // Big enough to fill the screen (cover, not fit), never larger than the source.
+            let scale = spec.target.map { min(1, max(CGFloat($0.width) / srcW, CGFloat($0.height) / srcH)) } ?? 1
             let fps = spec.fps > 0 && Float(spec.fps) < rate - 0.5 ? spec.fps : 0
-            if scale > 0.97 && fps == 0 { return .unchanged }
+            // A small shrink isn't worth a second round of compression.
+            if scale > 0.9 && fps == 0 { return .unchanged }
 
             let render = CGSize(width: (srcW * scale / 2).rounded() * 2, height: (srcH * scale / 2).rounded() * 2)
             let composition = try await AVMutableVideoComposition.videoComposition(withPropertiesOf: asset)
@@ -154,7 +192,7 @@ enum VideoOptimizer {
             }
             export.videoComposition = composition
             let temp = out.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).mov")
-            try await export.export(to: temp, as: .mov)
+            try await export.exportOneAtATime(to: temp, as: .mov)
             try? FileManager.default.removeItem(at: out)
             try FileManager.default.moveItem(at: temp, to: out)
             return .made
@@ -168,11 +206,13 @@ enum VideoOptimizer {
         let ids = Set(Library.shared.all.map(\.id))
         let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
         for file in files {
-            // Files are named "<wallpaper id>-<width>w-<fps>fps.mov".
+            // Files are named "<wallpaper id>-<width>x<height>-<fps>fps.mov". Older builds
+            // used "<id>-<width>w-<fps>fps.mov", sized by width alone: drop those too.
             let name = file.deletingPathExtension().lastPathComponent
             let parts = name.components(separatedBy: "-")
             let id = parts.count > 2 ? parts.dropLast(2).joined(separator: "-") : name
-            if !ids.contains(id) { try? FileManager.default.removeItem(at: file) }
+            let current = parts.count > 2 && parts[parts.count - 2].contains("x")
+            if !ids.contains(id) || !current { try? FileManager.default.removeItem(at: file) }
         }
     }
 

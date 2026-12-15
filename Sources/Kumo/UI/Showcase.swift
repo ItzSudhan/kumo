@@ -58,12 +58,12 @@ struct ShowcaseMedia: View {
             Color.black
             switch item {
             case .local(let wp):
-                LocalMedia(wallpaper: wp, playing: playing, maxPixels: hiRes ? 1800 : 720)
+                LocalMedia(wallpaper: wp, playing: playing, maxPixels: hiRes ? 2560 : 720)
             case .online(let mb):
-                FillImage(url: hiRes ? mb.heroImageURL : mb.thumbnailURL, maxPixels: hiRes ? 1800 : 720)
+                FillImage(url: hiRes ? mb.heroImageURL : mb.thumbnailURL, maxPixels: hiRes ? 2560 : 720)
                 if playing {
                     let local = library.wallpaper(fromSource: mb.pageURL.absoluteString)?.fileURL
-                    LoopingVideoView(url: local ?? mb.previewURL).id(mb.id)
+                    LoopingVideoView(url: local ?? (hiRes ? mb.heroVideoURL : mb.previewURL)).id(mb.id)
                 }
             }
         }
@@ -247,6 +247,13 @@ struct PrimaryActionButton: View {
     @EnvironmentObject private var library: Library
     @ObservedObject private var store = MotionBGsStore.shared
 
+    /// Says which quality the download will be, so an HD setting is never a surprise.
+    private var downloadLabel: String {
+        guard case .online(let mb) = item else { return "Download" }
+        let q = store.quality == .uhd && mb.has4K ? "4K" : "HD"
+        return autoSet ? "Download \(q) & Set" : "Download \(q)"
+    }
+
     var body: some View {
         if case .online(let mb) = item, let p = store.progress[mb.id] {
             HStack(spacing: 12) {
@@ -273,7 +280,7 @@ struct PrimaryActionButton: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: isCurrent ? "checkmark" : (local == nil ? "arrow.down" : "sparkles"))
-                    Text(isCurrent ? "Current Wallpaper" : (local == nil ? (autoSet ? "Download & Set" : "Download") : "Set as Wallpaper"))
+                    Text(isCurrent ? "Current Wallpaper" : (local == nil ? downloadLabel : "Set as Wallpaper"))
                 }
                 .font(.system(size: large ? 16 : 13, weight: .semibold))
                 .foregroundStyle(isCurrent ? Color.white : Color.black)
@@ -344,7 +351,8 @@ struct ShowcaseCard: View {
                         .padding(10)
                 }
             }
-            .shadow(color: .black.opacity(hovering ? 0.5 : 0.25), radius: hovering ? 20 : 8, y: hovering ? 10 : 4)
+            // A resting shadow on every card costs an offscreen pass each frame while scrolling.
+            .shadow(color: .black.opacity(hovering ? 0.5 : 0), radius: hovering ? 20 : 0, y: hovering ? 10 : 0)
             .scaleEffect(hovering ? 1.025 : 1)
 
             if showsTitle {

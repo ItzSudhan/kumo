@@ -213,7 +213,6 @@ private struct HeroThumb: View {
             }
             .opacity(selected || hover ? 1 : 0.72)
             .scaleEffect(hover && !selected ? 1.03 : 1)
-            .shadow(color: .black.opacity(0.4), radius: 10, y: 6)
             .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
             .contentShape(Rectangle())
     }

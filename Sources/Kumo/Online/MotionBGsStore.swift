@@ -135,8 +135,13 @@ final class MotionBGsStore: ObservableObject {
         }
         progress[item.id] = 0
         tasks[item.id] = task
+        // fractionCompleted fires for every network chunk. Publish whole percents only, or every
+        // card on screen re-renders hundreds of times a second during a download.
+        let lastPercent = Locked(-1)
         observations[item.id] = task.progress.observe(\.fractionCompleted) { p, _ in
             let value = p.fractionCompleted
+            let percent = Int(value * 100)
+            guard lastPercent.swap(percent) != percent else { return }
             Task { @MainActor in
                 if MotionBGsStore.shared.progress[item.id] != nil { MotionBGsStore.shared.progress[item.id] = value }
             }
@@ -166,5 +171,19 @@ final class MotionBGsStore: ObservableObject {
         } catch {
             downloadError = "Couldn't save “\(item.title)”: \(error.localizedDescription)"
         }
+    }
+}
+
+/// A tiny lock-protected box for values shared with callbacks on other threads.
+final class Locked<Value>: @unchecked Sendable {
+    private var value: Value
+    private let lock = NSLock()
+    init(_ value: Value) { self.value = value }
+    /// Stores `new` and returns what was there before.
+    func swap(_ new: Value) -> Value {
+        lock.lock(); defer { lock.unlock() }
+        let old = value
+        value = new
+        return old
     }
 }

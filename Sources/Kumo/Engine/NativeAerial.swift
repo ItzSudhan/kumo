@@ -250,7 +250,7 @@ enum NativeAerial {
         }
         try? FileManager.default.removeItem(at: dest)
         do {
-            try await session.export(to: dest, as: .mov)
+            try await session.exportOneAtATime(to: dest, as: .mov)
         } catch {
             throw Failure.transcode(error.localizedDescription)
         }

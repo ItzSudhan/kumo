@@ -114,9 +114,12 @@ struct MBItem: Identifiable, Hashable, Codable {
     private var baseName: String { String(imageFile.split(separator: ".").first ?? Substring(slug)) }
 
     var pageURL: URL { MotionBGs.url("/\(slug)") }
-    var heroImageURL: URL { MotionBGs.url("/i/c/1920x1080/media/\(id)/\(imageFile)") }
+    var heroImageURL: URL { MotionBGs.url("/i/c/2560x1440/media/\(id)/\(imageFile)") }
     var thumbnailURL: URL { MotionBGs.url("/i/c/546x308/media/\(id)/\(imageFile)") }
     var previewURL: URL { MotionBGs.url("/media/\(id)/\(baseName).960x540.mp4") }
+    /// Full HD clip for the big hero (the 960x540 preview is blurry stretched across the window).
+    var heroVideoURL: URL { MotionBGs.url("/media/\(id)/\(baseName).1920x1080.mp4") }
+    var has4K: Bool { quality.uppercased().contains("4K") || imageFile.contains("3840x2160") }
     func downloadURL(_ q: MBQuality) -> URL { MotionBGs.url("/dl/\(q.rawValue)/\(id)/") }
 }
 

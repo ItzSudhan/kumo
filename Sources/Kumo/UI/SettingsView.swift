@@ -522,7 +522,7 @@ private struct WidgetToggle: View {
 private struct PerformancePane: View {
     @EnvironmentObject private var engine: WallpaperEngine
     @AppStorage(Settings.pauseWhenCovered) private var pauseWhenCovered = true
-    @AppStorage(Settings.batteryMode) private var batteryMode = BatteryMode.light.rawValue
+    @AppStorage(Settings.batteryMode) private var batteryMode = BatteryMode.keep.rawValue
     @AppStorage(Settings.videoQuality) private var quality = VideoQuality.display.rawValue
     @AppStorage(Settings.pauseOnLowPower) private var pauseOnLowPower = true
     @AppStorage(Settings.pauseWhenAway) private var pauseWhenAway = true
