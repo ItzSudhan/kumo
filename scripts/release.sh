@@ -23,13 +23,21 @@ git commit -m "Release $VERSION" >/dev/null || true
 
 ./build.sh
 
-# The updater looks for exactly these two asset names.
+# The updater looks for exactly these two asset names (Kumo.zip, Kumo.zip.sha256).
 rm -f build/Kumo.zip build/Kumo.zip.sha256
 ditto -c -k --sequesterRsrc --keepParent build/Kumo.app build/Kumo.zip
 (cd build && shasum -a 256 Kumo.zip > Kumo.zip.sha256)
 
+# Drag-to-Applications disk image for people downloading Kumo for the first time.
+rm -rf build/dmg build/Kumo.dmg
+mkdir -p build/dmg
+cp -R build/Kumo.app build/dmg/
+ln -s /Applications build/dmg/Applications
+hdiutil create -volname "Kumo" -srcfolder build/dmg -ov -format UDZO -fs HFS+ build/Kumo.dmg >/dev/null
+rm -rf build/dmg
+
 git tag -a "$TAG" -m "Kumo $VERSION"
 git push
 git push origin "$TAG"
-gh release create "$TAG" build/Kumo.zip build/Kumo.zip.sha256 --title "Kumo $VERSION" --notes "$NOTES"
+gh release create "$TAG" build/Kumo.dmg build/Kumo.zip build/Kumo.zip.sha256 --title "Kumo $VERSION" --notes "$NOTES"
 echo "Released $TAG"

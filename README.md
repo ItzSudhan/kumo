@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ItzSudhan/kumo/releases/latest/download/Kumo.zip"><b>Download Kumo</b></a>
+  <a href="https://github.com/ItzSudhan/kumo/releases/latest/download/Kumo.dmg"><b>Download Kumo</b></a>
   ·
   <a href="https://github.com/ItzSudhan/kumo/releases">Releases</a>
   ·
@@ -41,8 +41,8 @@
 
 ## Install
 
-1. Download [**Kumo.zip**](https://github.com/ItzSudhan/kumo/releases/latest/download/Kumo.zip) and unzip it.
-2. Move **Kumo.app** to your **Applications** folder. Updates need it to live there.
+1. Download [**Kumo.dmg**](https://github.com/ItzSudhan/kumo/releases/latest/download/Kumo.dmg) and open it.
+2. Drag **Kumo** onto the **Applications** folder in the window. Updates need it to live there. (Prefer a zip? [**Kumo.zip**](https://github.com/ItzSudhan/kumo/releases/latest/download/Kumo.zip) works too.)
 3. Open it. Kumo isn't notarized by Apple yet, so the first launch is blocked. Allow it once with either of these:
    - **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Kumo, or
    - in Terminal: `xattr -dr com.apple.quarantine /Applications/Kumo.app`
@@ -88,7 +88,7 @@ cd kumo
 scripts/release.sh 1.1.0 "What's new in this version"
 ```
 
-This bumps `VERSION`, builds, zips `Kumo.app`, writes the SHA-256 checksum, tags `v1.1.0`, pushes, and publishes a GitHub Release with `Kumo.zip` and `Kumo.zip.sha256`. Every installed copy picks it up automatically. Requires the [GitHub CLI](https://cli.github.com) (`gh auth login`).
+This bumps `VERSION`, builds, zips `Kumo.app`, writes the SHA-256 checksum, makes a drag-to-Applications `Kumo.dmg`, tags `v1.1.0`, pushes, and publishes a GitHub Release with `Kumo.dmg`, `Kumo.zip` and `Kumo.zip.sha256`. Every installed copy picks it up automatically. Requires the [GitHub CLI](https://cli.github.com) (`gh auth login`).
 
 ## Project layout
 
