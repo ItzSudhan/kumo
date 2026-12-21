@@ -22,6 +22,7 @@ enum Settings {
     // Performance
     static let pauseOnBattery = "pauseOnBattery"
     static let pauseWhenCovered = "pauseWhenCovered"
+    static let playOnShowDesktop = "playOnShowDesktop"
     static let pauseOnLowPower = "pauseOnLowPower"
     static let pauseWhenAway = "pauseWhenAway"
     static let awayMinutes = "awayMinutes"
@@ -56,6 +57,7 @@ enum Settings {
             displays: DisplayMode.all.rawValue,
             pauseOnBattery: false,
             pauseWhenCovered: true,
+            playOnShowDesktop: true,
             pauseOnLowPower: true,
             pauseWhenAway: true,
             awayMinutes: 5,

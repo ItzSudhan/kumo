@@ -87,6 +87,7 @@ final class WallpaperEngine: ObservableObject {
     private var rotateTimer: Timer?
     private var batteryTimer: Timer?
     private var watchTimer: Timer?
+    private var showDesktopTimer: Timer?
     private var watchTicks = 0
     /// Nobody has touched the mouse or keyboard for a while.
     private var userAway = false
@@ -157,6 +158,26 @@ final class WallpaperEngine: ObservableObject {
         }
         watchTicks += 1
         if watchTicks % 3 == 0 { checkCoverage() }
+    }
+
+    /// Show Desktop slides the windows away without any notification, and the regular check could
+    /// leave the wallpaper frozen for up to three seconds. While windows covering the desktop are
+    /// what's pausing it, look several times a second instead. Show Desktop always starts with
+    /// input (hot corner, key, trackpad), so an untouched Mac skips the window list entirely.
+    private func updateShowDesktopWatch(needed: Bool) {
+        guard needed else {
+            showDesktopTimer?.invalidate()
+            showDesktopTimer = nil
+            return
+        }
+        guard showDesktopTimer == nil else { return }
+        let t = Timer(timeInterval: 0.15, repeats: true) { _ in
+            guard WallpaperEngine.secondsSinceInput() < 1.5 else { return }
+            Task { @MainActor in WallpaperEngine.shared.checkCoverage() }
+        }
+        t.tolerance = 0.05
+        RunLoop.main.add(t, forMode: .common)
+        showDesktopTimer = t
     }
 
     nonisolated static func secondsSinceInput() -> Double {
@@ -476,6 +497,8 @@ final class WallpaperEngine: ObservableObject {
         }
         video?.setPlaying(anyPlaying)
         isEffectivelyPaused = !anyPlaying
+        updateShowDesktopWatch(needed: !global && respectCover && defaults.bool(forKey: Settings.playOnShowDesktop)
+            && windows.values.contains(where: \.mostlyCovered))
     }
 
     private func observeSystem() {

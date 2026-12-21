@@ -522,6 +522,7 @@ private struct WidgetToggle: View {
 private struct PerformancePane: View {
     @EnvironmentObject private var engine: WallpaperEngine
     @AppStorage(Settings.pauseWhenCovered) private var pauseWhenCovered = true
+    @AppStorage(Settings.playOnShowDesktop) private var playOnShowDesktop = true
     @AppStorage(Settings.batteryMode) private var batteryMode = BatteryMode.keep.rawValue
     @AppStorage(Settings.videoQuality) private var quality = VideoQuality.display.rawValue
     @AppStorage(Settings.pauseOnLowPower) private var pauseOnLowPower = true
@@ -550,6 +551,9 @@ private struct PerformancePane: View {
 
             Section {
                 Toggle("When windows cover the desktop", isOn: $pauseWhenCovered)
+                if pauseWhenCovered {
+                    Toggle("Keep moving when you show the desktop", isOn: $playOnShowDesktop)
+                }
                 Toggle("When you're away from the Mac", isOn: $pauseWhenAway)
                 if pauseWhenAway {
                     Picker("Away after", selection: $awayMinutes) {
@@ -560,7 +564,7 @@ private struct PerformancePane: View {
             } header: {
                 Text("Pause the wallpaper")
             } footer: {
-                Text("\"Cover\" includes a maximized window that leaves only the menu bar or Dock showing. \"Away\" means no mouse or keyboard input; it starts again the moment you touch anything. Kumo always pauses while the screen is locked or asleep.")
+                Text("\"Cover\" includes a maximized window that leaves only the menu bar or Dock showing. \"Keep moving\" starts the wallpaper as soon as a hot corner or Show Desktop slides your windows away. \"Away\" means no mouse or keyboard input; it starts again the moment you touch anything. Kumo always pauses while the screen is locked or asleep.")
             }
 
             Section {
@@ -572,6 +576,7 @@ private struct PerformancePane: View {
             }
         }
         .onChange(of: pauseWhenCovered) { engine.updatePause() }
+        .onChange(of: playOnShowDesktop) { engine.updatePause() }
         .onChange(of: batteryMode) { engine.reloadContent() }
         .onChange(of: quality) { engine.reloadContent() }
         .onChange(of: pauseOnLowPower) { engine.updatePause() }
